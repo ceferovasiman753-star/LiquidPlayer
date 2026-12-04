@@ -3,6 +3,7 @@ package com.liquid.player.playback
 import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 
 /** One ExoPlayer shared by the UI and the background MediaSessionService. */
@@ -26,6 +27,14 @@ object PlayerHolder {
                 .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_LOCAL)
                 .build()
+            AudioFx.init(context)
+            p.addListener(object : Player.Listener {
+                override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                    AudioFx.attach(audioSessionId)
+                }
+            })
+            AudioFx.attach(p.audioSessionId)
+            AudioFx.bindPlayer(p)
             player = p
             return p
         }

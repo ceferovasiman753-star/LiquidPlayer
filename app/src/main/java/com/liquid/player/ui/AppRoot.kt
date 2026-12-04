@@ -62,6 +62,8 @@ fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit) {
     val pager = rememberPagerState(pageCount = { PAGES })
     val scope = rememberCoroutineScope()
     var showPlayer by remember { mutableStateOf(false) }
+    var showEq by remember { mutableStateOf(false) }
+    var showPa by remember { mutableStateOf(false) }
     val accent = state.current?.accent ?: Color(0xFF6C5CE7)
 
     val slowSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 130f)
@@ -72,6 +74,8 @@ fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit) {
 
     BackHandler(enabled = showPlayer) { showPlayer = false }
     BackHandler(enabled = !showPlayer && pager.currentPage != 0) { goTo(0) }
+    BackHandler(enabled = showEq) { showEq = false }
+    BackHandler(enabled = showPa) { showPa = false }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = with(LocalDensity.current) { maxWidth.toPx() }
@@ -88,7 +92,7 @@ fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit) {
         ) { page ->
             Box(Modifier.fillMaxSize().liquidPage(pager, page)) {
                 when (page) {
-                    0 -> HomeScreen(state, vm, onRequestPermission, onOpenSearch = { goTo(4) })
+                    0 -> HomeScreen(state, vm, onRequestPermission, onOpenSearch = { goTo(4) }, onOpenEq = { showEq = true }, onOpenPa = { showPa = true })
                     1 -> BrowseScreen(state, vm)
                     2 -> LibraryScreen(state, vm, onRequestPermission)
                     3 -> FavoritesScreen(state, vm)
@@ -127,7 +131,23 @@ fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit) {
             enter = slideInVertically(tween(750, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(600)),
             exit = slideOutVertically(tween(650, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(500)),
         ) {
-            FullPlayer(state, vm, onClose = { showPlayer = false })
+            FullPlayer(state, vm, onClose = { showPlayer = false }, onOpenEq = { showEq = true })
+        }
+
+        AnimatedVisibility(
+            visible = showEq,
+            enter = slideInVertically(tween(750, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(600)),
+            exit = slideOutVertically(tween(650, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(500)),
+        ) {
+            EqualizerSheet(onClose = { showEq = false })
+        }
+
+        AnimatedVisibility(
+            visible = showPa,
+            enter = slideInVertically(tween(750, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(600)),
+            exit = slideOutVertically(tween(650, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(500)),
+        ) {
+            PaSheet(onClose = { showPa = false })
         }
     }
 }

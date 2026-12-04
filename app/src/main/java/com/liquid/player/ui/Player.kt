@@ -43,9 +43,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
@@ -122,7 +125,7 @@ fun MiniPlayer(state: UiState, vm: PlayerViewModel, onOpen: () -> Unit, modifier
 }
 
 @Composable
-fun FullPlayer(state: UiState, vm: PlayerViewModel, onClose: () -> Unit) {
+fun FullPlayer(state: UiState, vm: PlayerViewModel, onClose: () -> Unit, onOpenEq: () -> Unit) {
     val t = state.current ?: return
     val scope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
@@ -180,8 +183,8 @@ fun FullPlayer(state: UiState, vm: PlayerViewModel, onClose: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Rounded.Timer, "Таймер сна",
-                        tint = if (state.sleepEndsAt > 0 || state.sleepAfterTrack) t.accent else Color.White.copy(alpha = 0.8f),
+                        Icons.Rounded.Tune, "Скорость, повтор, таймер",
+                        tint = if (state.sleepEndsAt > 0 || state.sleepAfterTrack || state.speed != 1f) t.accent else Color.White.copy(alpha = 0.8f),
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -298,7 +301,7 @@ fun FullPlayer(state: UiState, vm: PlayerViewModel, onClose: () -> Unit) {
             enter = slideInVertically(tween(650, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(500)),
             exit = slideOutVertically(tween(500, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(350)),
         ) {
-            OptionsPanel(state, vm, t.accent) { showOptions = false }
+            OptionsPanel(state, vm, t.accent, onOpenEq = { showOptions = false; onOpenEq() }) { showOptions = false }
         }
     }
 }
@@ -323,7 +326,7 @@ private fun ControlIcon(
 
 
 @Composable
-private fun Chip(text: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+fun Chip(text: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     val bg by animateFloatAsState(if (selected) 1f else 0f, tween(350), label = "chip")
     Box(
         Modifier
@@ -347,7 +350,7 @@ private fun Chip(text: String, selected: Boolean, accent: Color, onClick: () -> 
 }
 
 @Composable
-private fun OptionsPanel(state: UiState, vm: PlayerViewModel, accent: Color, onDone: () -> Unit) {
+private fun OptionsPanel(state: UiState, vm: PlayerViewModel, accent: Color, onOpenEq: () -> Unit, onDone: () -> Unit) {
     val remainingMin = if (state.sleepEndsAt > 0) {
         ((state.sleepEndsAt - System.currentTimeMillis()) / 60_000L + 1).coerceAtLeast(1)
     } else 0L
@@ -358,6 +361,8 @@ private fun OptionsPanel(state: UiState, vm: PlayerViewModel, accent: Color, onD
             .glass(RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp), strength = 1.1f, base = Color(0xE6141419))
             .pointerInput(Unit) { detectTapGestures { } }
             .navigationBarsPadding()
+            .heightIn(max = 620.dp)
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp, vertical = 20.dp),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -369,6 +374,8 @@ private fun OptionsPanel(state: UiState, vm: PlayerViewModel, accent: Color, onD
             )
         }
         Spacer(Modifier.height(16.dp))
+        GlassButton("Эквалайзер и бас", Icons.Rounded.GraphicEq, onOpenEq, tint = Color(0xFFFF8A4D))
+        Spacer(Modifier.height(22.dp))
 
         // ---- repeat count ----
         Text("Сколько раз играть трек", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
@@ -412,6 +419,57 @@ private fun OptionsPanel(state: UiState, vm: PlayerViewModel, accent: Color, onD
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Chip("Повторять весь список", state.repeatAll, accent) { vm.toggleRepeatAll() }
+        }
+
+        Spacer(Modifier.height(26.dp))
+
+        // ---- speed ----
+        Text("Скорость", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (state.keepPitch) "Тембр сохраняется: музыка не «пищит» и не «басит»"
+            else "Тембр меняется вместе со скоростью (эффект slowed / nightcore)",
+            color = Color.White.copy(alpha = 0.55f),
+            fontSize = 13.sp,
+        )
+        Spacer(Modifier.height(14.dp))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
+                Chip(
+                    if (v == v.toInt().toFloat()) "${v.toInt()}×" else "$v×",
+                    kotlin.math.abs(state.speed - v) < 0.01f,
+                    accent,
+                ) { vm.setSpeed(v) }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Точно", color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(44.dp).pressable { vm.setSpeed(state.speed - 0.05f) }
+                    .glass(CircleShape, base = Color(0x33000000)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Remove, "Медленнее", tint = Color.White, modifier = Modifier.size(22.dp)) }
+            Text(
+                String.format(java.util.Locale.US, "%.2f×", state.speed),
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.widthIn(min = 84.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+            Box(
+                Modifier.size(44.dp).pressable { vm.setSpeed(state.speed + 0.05f) }
+                    .glass(CircleShape, base = Color(0x33000000)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.Add, "Быстрее", tint = Color.White, modifier = Modifier.size(22.dp)) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Chip("Менять тембр вместе со скоростью", !state.keepPitch, accent) { vm.setKeepPitch(!state.keepPitch) }
         }
 
         Spacer(Modifier.height(26.dp))

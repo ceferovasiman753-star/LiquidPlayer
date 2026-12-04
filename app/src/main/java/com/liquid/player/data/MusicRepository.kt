@@ -115,6 +115,14 @@ object MusicRepository {
             } finally {
                 runCatching { mmr.release() }
             }
+            val meta = File(f.parentFile, f.nameWithoutExtension + ".meta")
+            if (meta.exists()) {
+                runCatching {
+                    val l = meta.readLines()
+                    l.getOrNull(0)?.takeIf { it.isNotBlank() }?.let { title = it }
+                    l.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { artist = it }
+                }
+            }
             val cover = File(f.parentFile, f.nameWithoutExtension + ".jpg")
             out.add(
                 Track(

@@ -36,10 +36,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -71,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.liquid.player.DlState
+import com.liquid.player.SpState
+import com.liquid.player.download.Spotify
 import com.liquid.player.PlayerViewModel
 import com.liquid.player.UiState
 import com.liquid.player.data.Track
@@ -121,6 +125,8 @@ fun HomeScreen(
     vm: PlayerViewModel,
     onRequestPermission: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenEq: () -> Unit,
+    onOpenPa: () -> Unit,
 ) {
     val recent = remember(state.tracks) { state.tracks.sortedByDescending { it.addedAt }.take(15) }
     val top = remember(state.tracks, state.playCounts) {
@@ -172,6 +178,8 @@ fun HomeScreen(
                             else vm.play(state.tracks.first(), state.tracks)
                         })
                         GlassButton("Вперемешку", Icons.Rounded.Shuffle, { vm.playAllShuffled(state.tracks) })
+                        GlassButton("Звук", Icons.Rounded.GraphicEq, onOpenEq, tint = Color(0xFFFF8A4D))
+                        GlassButton("СГУ", Icons.Rounded.Campaign, onOpenPa, tint = Color(0xFF6FA8FF))
                     } else {
                         GlassButton("Скачать музыку", Icons.Rounded.Download, onOpenSearch)
                     }
@@ -469,6 +477,10 @@ fun SearchScreen(state: UiState, vm: PlayerViewModel) {
     var q by rememberSaveable { mutableStateOf("") }
     val clip = LocalClipboardManager.current
     val focus = LocalFocusManager.current
+    val submit = {
+        focus.clearFocus()
+        if (Spotify.looksLikeSpotify(q)) vm.importSpotify(q) else vm.search(q)
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
@@ -478,7 +490,7 @@ fun SearchScreen(state: UiState, vm: PlayerViewModel) {
         item {
             Column(Modifier.padding(horizontal = 22.dp).appear(1)) {
                 Text(
-                    "Найди трек на YouTube или вставь ссылку — он скачается в MP3 и будет играть без интернета.",
+                    "Название или ссылка: YouTube, TikTok, а также трек, альбом или целый плейлист из Spotify. Всё скачается в MP3 и будет играть без интернета.",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 14.sp,
                 )
@@ -487,10 +499,7 @@ fun SearchScreen(state: UiState, vm: PlayerViewModel) {
                     value = q,
                     onValueChange = { q = it },
                     hint = "Название или ссылка",
-                    onSearch = {
-                        focus.clearFocus()
-                        vm.search(q)
-                    },
+                    onSearch = { submit() },
                     trailing = {
                         if (q.isEmpty()) {
                             Box(
@@ -507,10 +516,7 @@ fun SearchScreen(state: UiState, vm: PlayerViewModel) {
                 )
                 Spacer(Modifier.height(14.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    GlassButton("Найти", Icons.Rounded.Search, {
-                        focus.clearFocus()
-                        vm.search(q)
-                    })
+                    GlassButton("Найти", Icons.Rounded.Search, { submit() })
                     Spacer(Modifier.width(14.dp))
                     if (!state.ytReady) {
                         CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
@@ -520,6 +526,8 @@ fun SearchScreen(state: UiState, vm: PlayerViewModel) {
                 }
             }
         }
+
+        item { SpotifyCard(state.sp, vm) }
 
         if (state.searching) {
             item {
@@ -623,6 +631,100 @@ private fun DownloadButton(dl: DlState, onClick: () -> Unit) {
             is DlState.Done -> Icon(Icons.Rounded.Check, "Готово", tint = Color.White, modifier = Modifier.size(24.dp))
             is DlState.Failed -> Icon(Icons.Rounded.Refresh, "Повторить", tint = Color.White, modifier = Modifier.size(24.dp))
             else -> Icon(Icons.Rounded.Download, "Скачать", tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+private val SpotifyGreen = Color(0xFF1DB954)
+
+@Composable
+private fun SpotifyCard(sp: SpState, vm: PlayerViewModel) {
+    if (sp is SpState.None) return
+    Column(
+        Modifier
+            .padding(horizontal = 22.dp, vertical = 14.dp)
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(30.dp), tint = SpotifyGreen, strength = 1.1f, base = Color(0x33000000))
+            .padding(20.dp),
+    ) {
+        when (sp) {
+            is SpState.Loading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
+                Spacer(Modifier.width(12.dp))
+                Text("Читаю Spotify…", color = Color.White.copy(alpha = 0.8f))
+            }
+            is SpState.Preview -> {
+                val col = sp.col
+                Text(col.kindLabel + " из Spotify", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(col.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${col.tracks.size} трек(ов)" + if (col.tracks.size >= 100) " — Spotify отдаёт максимум 100 за раз" else "",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                )
+                col.tracks.take(3).forEach {
+                    Text(
+                        it.artist + " — " + it.title,
+                        color = Color.White.copy(alpha = 0.5f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassButton("Скачать всё", Icons.Rounded.Download, { vm.startSpotify() })
+                    GlassButton("Отмена", Icons.Rounded.Close, { vm.dismissSpotify() })
+                }
+            }
+            is SpState.Running -> {
+                val frac = ((sp.done + sp.sub) / sp.total.coerceAtLeast(1)).coerceIn(0f, 1f)
+                val anim by animateFloatAsState(frac, tween(600), label = "sp-progress")
+                Text(sp.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${sp.done + 1} из ${sp.total}" + if (sp.failed > 0) " · не найдено: ${sp.failed}" else "",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                )
+                Text(sp.current, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(14.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.15f))
+                ) {
+                    Box(Modifier.fillMaxWidth(anim).fillMaxHeight().clip(CircleShape).background(SpotifyGreen))
+                }
+                Spacer(Modifier.height(16.dp))
+                if (sp.stopping) {
+                    Text("Останавливаюсь после этого трека…", color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp)
+                } else {
+                    GlassButton("Остановить", Icons.Rounded.Close, { vm.cancelSpotify() })
+                }
+            }
+            is SpState.Finished -> {
+                Text(
+                    if (sp.stopped) "Остановлено" else "Готово",
+                    color = Color.White,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Light,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "«${sp.name}»: скачано ${sp.ok}" + if (sp.failed > 0) ", не удалось найти или скачать ${sp.failed}" else "",
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.height(16.dp))
+                GlassButton("Закрыть", Icons.Rounded.Check, { vm.dismissSpotify() })
+            }
+            is SpState.Error -> {
+                Text(sp.message, color = Color(0xFFFF9C9C), fontSize = 14.sp)
+                Spacer(Modifier.height(14.dp))
+                GlassButton("Закрыть", Icons.Rounded.Close, { vm.dismissSpotify() })
+            }
+            else -> {}
         }
     }
 }

@@ -12,6 +12,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.math.abs
 
 data class VideoItem(
     val id: String,
@@ -20,6 +21,8 @@ data class VideoItem(
     val durationSec: Int,
     val thumbnail: String,
     val url: String,
+    /** Optional file name (without extension), e.g. "Artist - Title" for Spotify imports. */
+    val fileBase: String? = null,
 )
 
 object YouTubeDownloader {
@@ -93,7 +96,44 @@ object YouTubeDownloader {
             t.contains("youtu.be/") || t.contains("youtube.com/")
     }
 
-    /** Text query -> up to 12 results; link -> single item. */
+    private fun parseItems(out: String): List<VideoItem> {
+        val items = ArrayList<VideoItem>()
+        for (line in out.lines()) {
+            val s = line.trim()
+            if (!s.startsWith("{")) continue
+            runCatching {
+                val j = JSONObject(s)
+                val id = j.optString("id")
+                if (id.isNotBlank()) {
+                    val ytThumb = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
+                    val isYoutube = j.optString("extractor_key").ifBlank { "Youtube" }
+                        .startsWith("Youtube", ignoreCase = true)
+                    val url = j.optString("webpage_url").ifBlank { j.optString("url") }
+                        .takeIf { it.startsWith("http") }
+                        ?: "https://www.youtube.com/watch?v=$id"
+                    val title = j.optString("track").ifBlank { j.optString("title") }
+                        .ifBlank { if (isYoutube) "Без названия" else "TikTok" }
+                    val uploader = j.optString("artist").ifBlank {
+                        j.optString("uploader").ifBlank { j.optString("channel").ifBlank { "YouTube" } }
+                    }
+                    items.add(
+                        VideoItem(
+                            id = id,
+                            title = title.lines().first().take(140),
+                            uploader = uploader,
+                            durationSec = j.optDouble("duration", 0.0).toInt(),
+                            thumbnail = j.optString("thumbnail").takeIf { it.startsWith("http") && !isYoutube }
+                                ?: ytThumb,
+                            url = url,
+                        )
+                    )
+                }
+            }
+        }
+        return items
+    }
+
+    /** Text query -> up to 12 results; any supported link (YouTube, TikTok, ...) -> single item. */
     suspend fun search(query: String): List<VideoItem> = withContext(Dispatchers.IO) {
         check(ready) { "yt-dlp ещё запускается, подожди пару секунд" }
         val q = query.trim()
@@ -103,31 +143,41 @@ object YouTubeDownloader {
         if (isUrl) request.addOption("--no-playlist") else request.addOption("--flat-playlist")
         request.addOption("--no-warnings")
         val response = YoutubeDL.getInstance().execute(request, null) { _, _, _ -> }
-        val items = ArrayList<VideoItem>()
-        for (line in response.out.lines()) {
-            val s = line.trim()
-            if (!s.startsWith("{")) continue
-            runCatching {
-                val j = JSONObject(s)
-                val id = j.optString("id")
-                if (id.isNotBlank()) {
-                    items.add(
-                        VideoItem(
-                            id = id,
-                            title = j.optString("title").ifBlank { "Без названия" },
-                            uploader = j.optString("uploader").ifBlank {
-                                j.optString("channel").ifBlank { "YouTube" }
-                            },
-                            durationSec = j.optDouble("duration", 0.0).toInt(),
-                            thumbnail = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-                            url = "https://www.youtube.com/watch?v=$id",
-                        )
-                    )
-                }
-            }
-        }
-        items
+        parseItems(response.out)
     }
+
+    /** Finds the best YouTube match for a Spotify track (closest duration, no live/cover/remix). */
+    suspend fun matchSpotify(t: SpTrack): VideoItem? = withContext(Dispatchers.IO) {
+        check(ready) { "yt-dlp ещё запускается, подожди пару секунд" }
+        val request = YoutubeDLRequest("ytsearch5:${t.artist} ${t.title}")
+        request.addOption("--dump-json")
+        request.addOption("--flat-playlist")
+        request.addOption("--no-warnings")
+        val out = YoutubeDL.getInstance().execute(request, null) { _, _, _ -> }.out
+        val cands = parseItems(out)
+        val target = (t.durationMs / 1000).toInt()
+        val bad = listOf("live", "cover", "karaoke", "instrumental", "remix", "sped up", "slowed", "reverb", "8d", "nightcore")
+        val wanted = (t.title + " " + t.artist).lowercase()
+        val best = cands.minByOrNull { c ->
+            var score = if (target > 0 && c.durationSec > 0) abs(c.durationSec - target).toDouble() else 15.0
+            val low = c.title.lowercase()
+            if (bad.any { it in low && it !in wanted }) score += 40.0
+            if (c.uploader.endsWith("Topic", ignoreCase = true)) score -= 5.0
+            score
+        } ?: return@withContext null
+        best.copy(
+            title = t.title,
+            uploader = t.artist,
+            fileBase = "${t.artist} - ${t.title}",
+        )
+    }
+
+    private fun safeName(s: String): String =
+        s.replace(Regex("[\\\\/:*?\"<>|%\\p{Cntrl}]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(110)
+            .ifBlank { "track" }
 
     /** Downloads [item] as MP3 into the app music folder. Returns the resulting file. */
     suspend fun downloadMp3(
@@ -137,6 +187,12 @@ object YouTubeDownloader {
     ): File = withContext(Dispatchers.IO) {
         check(ready) { "yt-dlp ещё запускается, подожди пару секунд" }
         val dir = MusicRepository.downloadsDir(context)
+        val base = safeName(item.fileBase ?: item.title)
+        val target = File(dir, "$base.mp3")
+        if (target.exists() && target.length() > 10_000) {
+            onProgress(1f)
+            return@withContext target
+        }
         val startedAt = System.currentTimeMillis() - 2000
 
         val request = YoutubeDLRequest(item.url)
@@ -147,18 +203,21 @@ object YouTubeDownloader {
         request.addOption("--no-playlist")
         request.addOption("--embed-metadata")
         request.addOption("--no-mtime")
-        request.addOption("--trim-filenames", "120")
-        request.addOption("-o", dir.absolutePath + "/%(title)s.%(ext)s")
+        request.addOption("-o", dir.absolutePath + "/" + base + ".%(ext)s")
 
         YoutubeDL.getInstance().execute(request, item.id) { progress, _, _ ->
             onProgress((progress / 100f).coerceIn(0f, 1f))
         }
 
-        val file = dir.listFiles()
+        val file = if (target.exists()) target else dir.listFiles()
             ?.filter { it.isFile && it.extension.equals("mp3", true) && it.lastModified() >= startedAt }
             ?.maxByOrNull { it.lastModified() }
             ?: throw IllegalStateException("Файл не создан. Проверь интернет или обнови приложение")
 
+        // Title / artist sidecar so the library shows clean names.
+        runCatching {
+            File(dir, file.nameWithoutExtension + ".meta").writeText(item.title + "\n" + item.uploader)
+        }
         // Cover art next to the file (non-fatal if it fails).
         runCatching {
             val cover = File(dir, file.nameWithoutExtension + ".jpg")

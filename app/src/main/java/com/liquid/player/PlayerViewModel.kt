@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -13,6 +14,8 @@ import com.google.common.util.concurrent.MoreExecutors
 import com.liquid.player.data.MusicRepository
 import com.liquid.player.data.Prefs
 import com.liquid.player.data.Track
+import com.liquid.player.download.SpCollection
+import com.liquid.player.download.Spotify
 import com.liquid.player.download.VideoItem
 import com.liquid.player.download.YouTubeDownloader
 import com.liquid.player.playback.PlaybackService
@@ -32,6 +35,23 @@ sealed interface DlState {
     data class Running(val progress: Float) : DlState
     data object Done : DlState
     data class Failed(val message: String) : DlState
+}
+
+sealed interface SpState {
+    data object None : SpState
+    data object Loading : SpState
+    data class Preview(val col: SpCollection) : SpState
+    data class Running(
+        val name: String,
+        val total: Int,
+        val done: Int,
+        val failed: Int,
+        val current: String,
+        val sub: Float = 0f,
+        val stopping: Boolean = false,
+    ) : SpState
+    data class Finished(val name: String, val ok: Int, val failed: Int, val stopped: Boolean) : SpState
+    data class Error(val message: String) : SpState
 }
 
 data class UiState(
@@ -58,6 +78,9 @@ data class UiState(
     /** Sleep timer: epoch ms when playback stops (0 = off). */
     val sleepEndsAt: Long = 0,
     val sleepAfterTrack: Boolean = false,
+    val speed: Float = 1f,
+    val keepPitch: Boolean = true,
+    val sp: SpState = SpState.None,
 ) {
     val current: Track? get() = tracks.firstOrNull { it.key == currentKey }
     val favoriteTracks: List<Track> get() = tracks.filter { it.key in favorites }
@@ -251,6 +274,25 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---------- speed ----------
+
+    fun setSpeed(v: Float) {
+        val sp = Math.round(v.coerceIn(0.5f, 2f) * 20) / 20f
+        _state.update { it.copy(speed = sp) }
+        applySpeed()
+    }
+
+    fun setKeepPitch(keep: Boolean) {
+        _state.update { it.copy(keepPitch = keep) }
+        applySpeed()
+    }
+
+    /** Pitch-preserving time stretch (Sonic) unless "change pitch with speed" is on. */
+    private fun applySpeed() {
+        val st = _state.value
+        player.playbackParameters = PlaybackParameters(st.speed, if (st.keepPitch) 1f else st.speed)
+    }
+
     fun setSleepAfterTrack(on: Boolean) {
         if (on) setSleepMinutes(0)
         _state.update { it.copy(sleepAfterTrack = on) }
@@ -303,6 +345,67 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 setDl(item.id, DlState.Failed(t.message ?: "Ошибка загрузки"))
             }
         }
+    }
+
+    // ---------- Spotify (metadata -> YouTube match -> MP3) ----------
+
+    private var spJob: kotlinx.coroutines.Job? = null
+    @Volatile private var spCancel = false
+
+    fun importSpotify(link: String) {
+        _state.update { it.copy(sp = SpState.Loading, searchResults = emptyList(), searchError = null) }
+        viewModelScope.launch {
+            try {
+                val col = Spotify.load(link)
+                _state.update { it.copy(sp = SpState.Preview(col)) }
+            } catch (t: Throwable) {
+                _state.update { it.copy(sp = SpState.Error(t.message ?: "Ошибка Spotify")) }
+            }
+        }
+    }
+
+    fun startSpotify() {
+        val col = (_state.value.sp as? SpState.Preview)?.col ?: return
+        spCancel = false
+        spJob = viewModelScope.launch {
+            var ok = 0
+            var failed = 0
+            for ((i, tr) in col.tracks.withIndex()) {
+                if (spCancel) break
+                _state.update {
+                    it.copy(sp = SpState.Running(col.name, col.tracks.size, i, failed, tr.artist + " — " + tr.title, 0f, spCancel))
+                }
+                try {
+                    val item = YouTubeDownloader.matchSpotify(tr)
+                        ?: throw IllegalStateException("не найдено")
+                    YouTubeDownloader.downloadMp3(getApplication(), item) { p ->
+                        _state.update { st ->
+                            val r = st.sp as? SpState.Running
+                            if (r != null) st.copy(sp = r.copy(sub = p)) else st
+                        }
+                    }
+                    ok++
+                } catch (t: Throwable) {
+                    failed++
+                }
+                if (ok > 0 && (i + 1) % 5 == 0) refresh()
+            }
+            refresh()
+            _state.update { it.copy(sp = SpState.Finished(col.name, ok, failed, spCancel)) }
+        }
+    }
+
+    fun cancelSpotify() {
+        spCancel = true
+        _state.update { st ->
+            val r = st.sp as? SpState.Running
+            if (r != null) st.copy(sp = r.copy(stopping = true)) else st
+        }
+    }
+
+    fun dismissSpotify() {
+        if (_state.value.sp is SpState.Running) return
+        _state.update { it.copy(sp = SpState.None) }
     }
 
     private fun setDl(id: String, st: DlState) {
