@@ -168,12 +168,12 @@ object AudioFx {
         }
     }
 
-    fun setReverbSize(v: Int) {
+    fun updateReverbSize(v: Int) {
         reverbSize = v.coerceIn(0, 1000)
         applyAll()
     }
 
-    fun setReverbAmount(v: Int) {
+    fun updateReverbAmount(v: Int) {
         reverbAmount = v.coerceIn(0, 1000)
         applyAll()
     }
@@ -303,7 +303,7 @@ object AudioFx {
             ?.apply()
     }
 
-    fun setEnabled(on: Boolean) {
+    fun updateEnabled(on: Boolean) {
         enabled = on
         applyAll()
     }
@@ -315,19 +315,19 @@ object AudioFx {
         applyAll()
     }
 
-    fun setBass(v: Int) {
+    fun updateBass(v: Int) {
         bass = v.coerceIn(0, 1000)
         preset = ""
         applyAll()
     }
 
-    fun setVirtualizer(v: Int) {
+    fun updateVirtualizer(v: Int) {
         virtualizer = v.coerceIn(0, 1000)
         preset = ""
         applyAll()
     }
 
-    fun setLoudness(v: Int) {
+    fun updateLoudness(v: Int) {
         loudness = v.coerceIn(0, 1000)
         preset = ""
         applyAll()

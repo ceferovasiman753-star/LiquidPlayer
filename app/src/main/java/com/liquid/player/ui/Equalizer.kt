@@ -81,7 +81,7 @@ fun EqualizerSheet(onClose: () -> Unit) {
         Spacer(Modifier.height(12.dp))
 
         Row(Modifier.appear(1), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Chip(if (fx.enabled) "Включён" else "Выключен", fx.enabled, BandColor) { fx.setEnabled(!fx.enabled) }
+            Chip(if (fx.enabled) "Включён" else "Выключен", fx.enabled, BandColor) { fx.updateEnabled(!fx.enabled) }
             Chip("Сбросить всё", false, BandColor) { fx.reset() }
         }
 
@@ -128,11 +128,11 @@ fun EqualizerSheet(onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(24.dp))
-        FxSlider("Бас", "Усиление низких частот", fx.bass, BassColor) { fx.setBass(it) }
+        FxSlider("Бас", "Усиление низких частот", fx.bass, BassColor) { fx.updateBass(it) }
         Spacer(Modifier.height(14.dp))
-        FxSlider("Объём 3D", "Шире сцена, особенно в наушниках", fx.virtualizer, BandColor) { fx.setVirtualizer(it) }
+        FxSlider("Объём 3D", "Шире сцена, особенно в наушниках", fx.virtualizer, BandColor) { fx.updateVirtualizer(it) }
         Spacer(Modifier.height(14.dp))
-        FxSlider("Громкость+", "Дополнительное усиление. Если хрипит — убавь", fx.loudness, BassColor) { fx.setLoudness(it) }
+        FxSlider("Громкость+", "Дополнительное усиление. Если хрипит — убавь", fx.loudness, BassColor) { fx.updateLoudness(it) }
 
         Spacer(Modifier.height(26.dp))
         Text("Реверберация", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
@@ -146,9 +146,9 @@ fun EqualizerSheet(onClose: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        FxSlider("Количество эха", "Сколько реверберации добавить", fx.reverbAmount, BandColor) { fx.setReverbAmount(it) }
+        FxSlider("Количество эха", "Сколько реверберации добавить", fx.reverbAmount, BandColor) { fx.updateReverbAmount(it) }
         Spacer(Modifier.height(14.dp))
-        FxSlider("Размер помещения", "Длина «хвоста» эха", fx.reverbSize, BandColor) { fx.setReverbSize(it) }
+        FxSlider("Размер помещения", "Длина «хвоста» эха", fx.reverbSize, BandColor) { fx.updateReverbSize(it) }
 
         Spacer(Modifier.height(26.dp))
         Text("Мои звуки", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light)
