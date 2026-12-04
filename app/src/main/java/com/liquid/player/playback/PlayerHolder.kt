@@ -4,9 +4,15 @@ import android.content.Context
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.ExoPlayer
 
 /** One ExoPlayer shared by the UI and the background MediaSessionService. */
+@androidx.annotation.OptIn(UnstableApi::class)
 object PlayerHolder {
     @Volatile
     private var player: ExoPlayer? = null
@@ -15,7 +21,20 @@ object PlayerHolder {
         player?.let { return it }
         synchronized(this) {
             player?.let { return it }
-            val p = ExoPlayer.Builder(context.applicationContext)
+            val ctx = context.applicationContext
+            val renderers = object : DefaultRenderersFactory(ctx) {
+                override fun buildAudioSink(
+                    context: Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioTrackPlaybackParams: Boolean,
+                ): AudioSink? =
+                    DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(false)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf<AudioProcessor>(AudioFx.bassDsp))
+                        .build()
+            }
+            val p = ExoPlayer.Builder(ctx, renderers)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(C.USAGE_MEDIA)

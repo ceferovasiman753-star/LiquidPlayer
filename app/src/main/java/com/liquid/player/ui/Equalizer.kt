@@ -128,7 +128,22 @@ fun EqualizerSheet(onClose: () -> Unit) {
         }
 
         Spacer(Modifier.height(24.dp))
-        FxSlider("Бас", "Усиление низких частот", fx.bass, BassColor) { fx.updateBass(it) }
+        FxSlider(
+            "СУПЕР-БАС",
+            "Свой усилитель низа: до +24 дБ и гармоники, слышно даже на маленьких динамиках",
+            fx.superBass,
+            BassColor,
+        ) { fx.updateSuperBass(it) }
+        Spacer(Modifier.height(14.dp))
+        FxSlider(
+            "Частота баса",
+            "Ниже — глубже и «гуще», выше — плотнее и ближе",
+            (fx.bassFreq - 50) * 10,
+            BassColor,
+            label = { "${50 + it / 10} Гц" },
+        ) { fx.updateBassFreq(50 + it / 10) }
+        Spacer(Modifier.height(14.dp))
+        FxSlider("Бас (системный)", "Штатное усиление низких частот Android", fx.bass, BassColor) { fx.updateBass(it) }
         Spacer(Modifier.height(14.dp))
         FxSlider("Объём 3D", "Шире сцена, особенно в наушниках", fx.virtualizer, BandColor) { fx.updateVirtualizer(it) }
         Spacer(Modifier.height(14.dp))
@@ -194,14 +209,21 @@ fun EqualizerSheet(onClose: () -> Unit) {
 }
 
 @Composable
-private fun FxSlider(title: String, subtitle: String, value: Int, color: Color, onChange: (Int) -> Unit) {
+private fun FxSlider(
+    title: String,
+    subtitle: String,
+    value: Int,
+    color: Color,
+    label: (Int) -> String = { "${it / 10}%" },
+    onChange: (Int) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                 Text(subtitle, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
             }
-            Text("${value / 10}%", color = color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(label(value), color = color, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
         Slider(
             value = value.toFloat(),

@@ -38,9 +38,20 @@ class UserPreset(
     val loud: Int,
     val rSize: Int,
     val rAmt: Int,
+    val sBass: Int = 0,
 )
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 object AudioFx {
+    /** Own DSP bass amplifier (inserted into the ExoPlayer audio sink). */
+    val bassDsp = BassProcessor()
+
+    /** Super bass 0..1000 (up to +24 dB + harmonics) and its centre frequency in Hz. */
+    var superBass by mutableIntStateOf(0)
+        private set
+    var bassFreq by mutableIntStateOf(90)
+        private set
+
     private var rev: EnvironmentalReverb? = null
     private var player: ExoPlayer? = null
 
@@ -90,16 +101,16 @@ object AudioFx {
 
     val presets: List<FxPreset> = listOf(
         FxPreset("Плоский", { 0f }, 0, 0, 0),
-        FxPreset("Бас+", { f -> if (f <= 120) 0.6f else if (f <= 500) 0.3f else 0f }, 500, 0, 0),
+        FxPreset("Бас+", { f -> if (f <= 120) 0.6f else if (f <= 500) 0.3f else 0f }, 500, 0, 0, 350),
         FxPreset(
             "Бас МАКС",
             { f -> if (f <= 120) 1f else if (f <= 500) 0.5f else if (f <= 3000) 0f else 0.1f },
-            1000, 0, 500,
+            1000, 0, 500, 1000,
         ),
         FxPreset(
             "Для машины",
             { f -> if (f <= 120) 0.7f else if (f <= 500) 0.25f else if (f <= 3000) -0.1f else 0.45f },
-            700, 300, 300,
+            700, 300, 300, 700,
         ),
         FxPreset(
             "Вокал",
@@ -118,6 +129,8 @@ object AudioFx {
         virtualizer = p.getInt("virt", 0)
         loudness = p.getInt("loud", 0)
         preset = p.getString("preset", "").orEmpty()
+        superBass = p.getInt("sbass", 0)
+        bassFreq = p.getInt("bfreq", 90)
         reverbSize = p.getInt("rsize", 500)
         reverbAmount = p.getInt("ramt", 0)
         runCatching {
@@ -131,7 +144,7 @@ object AudioFx {
                         o.getString("name"),
                         (0 until b.length()).map { b.getInt(it) },
                         o.optInt("bass"), o.optInt("virt"), o.optInt("loud"),
-                        o.optInt("rSize", 500), o.optInt("rAmt", 0),
+                        o.optInt("rSize", 500), o.optInt("rAmt", 0), o.optInt("sBass", 0),
                     )
                 )
             }
@@ -187,7 +200,7 @@ object AudioFx {
     fun saveUserPreset() {
         val name = "Мой звук ${userPresets.size + 1}"
         userPresets.add(
-            UserPreset(name, bands.toList(), bass, virtualizer, loudness, reverbSize, reverbAmount)
+            UserPreset(name, bands.toList(), bass, virtualizer, loudness, reverbSize, reverbAmount, superBass)
         )
         preset = name
         save()
@@ -200,6 +213,7 @@ object AudioFx {
         loudness = u.loud
         reverbSize = u.rSize
         reverbAmount = u.rAmt
+        superBass = u.sBass
         preset = u.name
         applyAll()
     }
@@ -272,6 +286,10 @@ object AudioFx {
             }
         }
         applyReverb()
+        bassDsp.boostDb = superBass / 1000f * 24f
+        bassDsp.harmMix = superBass / 1000f * 0.5f
+        bassDsp.freq = bassFreq.toFloat()
+        bassDsp.active = enabled && superBass > 0
         save()
     }
 
@@ -283,7 +301,7 @@ object AudioFx {
                     .put("name", u.name)
                     .put("bands", JSONArray(u.bands))
                     .put("bass", u.bass).put("virt", u.virt).put("loud", u.loud)
-                    .put("rSize", u.rSize).put("rAmt", u.rAmt)
+                    .put("rSize", u.rSize).put("rAmt", u.rAmt).put("sBass", u.sBass)
             )
         }
         return arr.toString()
@@ -297,6 +315,8 @@ object AudioFx {
             ?.putInt("loud", loudness)
             ?.putString("preset", preset)
             ?.putString("bands", bands.joinToString(","))
+            ?.putInt("sbass", superBass)
+            ?.putInt("bfreq", bassFreq)
             ?.putInt("rsize", reverbSize)
             ?.putInt("ramt", reverbAmount)
             ?.putString("user_presets", presetsJson())
@@ -311,6 +331,18 @@ object AudioFx {
     fun setBand(i: Int, level: Int) {
         if (i !in bands.indices) return
         bands[i] = level.coerceIn(minLevel, maxLevel)
+        preset = ""
+        applyAll()
+    }
+
+    fun updateSuperBass(v: Int) {
+        superBass = v.coerceIn(0, 1000)
+        preset = ""
+        applyAll()
+    }
+
+    fun updateBassFreq(hz: Int) {
+        bassFreq = hz.coerceIn(50, 150)
         preset = ""
         applyAll()
     }
@@ -341,6 +373,7 @@ object AudioFx {
         bass = p.bass
         virtualizer = p.virtualizer
         loudness = p.loudness
+        superBass = p.superBass
         preset = p.name
         applyAll()
     }
@@ -353,6 +386,8 @@ object AudioFx {
         loudness = 0
         reverbSize = 500
         reverbAmount = 0
+        superBass = 0
+        bassFreq = 90
         preset = "Плоский"
         enabled = true
         applyAll()

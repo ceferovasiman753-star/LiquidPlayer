@@ -171,17 +171,23 @@ fun HomeScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (state.tracks.isNotEmpty()) {
+                if (state.tracks.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         GlassButton("Играть", Icons.Rounded.PlayArrow, {
                             if (state.current != null) vm.togglePlay()
                             else vm.play(state.tracks.first(), state.tracks)
-                        })
-                        GlassButton("Вперемешку", Icons.Rounded.Shuffle, { vm.playAllShuffled(state.tracks) })
-                        GlassButton("Звук", Icons.Rounded.GraphicEq, onOpenEq, tint = Color(0xFFFF8A4D))
-                        GlassButton("СГУ", Icons.Rounded.Campaign, onOpenPa, tint = Color(0xFF6FA8FF))
-                    } else {
-                        GlassButton("Скачать музыку", Icons.Rounded.Download, onOpenSearch)
+                        }, Modifier.weight(1f))
+                        GlassButton("Вперемешку", Icons.Rounded.Shuffle, { vm.playAllShuffled(state.tracks) }, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        GlassButton("Звук", Icons.Rounded.GraphicEq, onOpenEq, Modifier.weight(1f), tint = Color(0xFFFF8A4D))
+                        GlassButton("СГУ", Icons.Rounded.Campaign, onOpenPa, Modifier.weight(1f), tint = Color(0xFF6FA8FF))
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        GlassButton("Скачать музыку", Icons.Rounded.Download, onOpenSearch, Modifier.weight(1f))
+                        GlassButton("СГУ", Icons.Rounded.Campaign, onOpenPa, Modifier.weight(1f), tint = Color(0xFF6FA8FF))
                     }
                 }
             }

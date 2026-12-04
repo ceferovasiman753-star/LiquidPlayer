@@ -292,13 +292,13 @@ fun GlassButton(
         modifier
             .pressable(onClick)
             .glass(RoundedCornerShape(50), tint = tint, base = Color(0x33000000))
-            .padding(horizontal = 22.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text(text, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+        Text(text, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, softWrap = false)
     }
 }
 
