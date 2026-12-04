@@ -24,6 +24,7 @@ class FxPreset(
     val bass: Int,
     val virtualizer: Int,
     val loudness: Int,
+    val superBass: Int = 0,
 )
 
 /**
