@@ -152,6 +152,8 @@ fun PaSheet(onClose: () -> Unit) {
     val own = remember { mutableStateListOf<OwnSound>().also { it.addAll(loadOwn(ctx)) } }
     var ownActive by remember { mutableStateOf<Uri?>(null) }
     var ownPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var videoPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var videoSample by remember { mutableIntStateOf(0) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -165,14 +167,36 @@ fun PaSheet(onClose: () -> Unit) {
         ownPlayer = null
         ownActive = null
     }
+    fun stopVideoSample() {
+        runCatching { videoPlayer?.stop() }
+        runCatching { videoPlayer?.release() }
+        videoPlayer = null
+        videoSample = 0
+    }
     fun selectMode(mode: SirenEngine.Mode?) {
         if (mode == null) {
             siren.stop()
             active = null
         } else {
+            stopVideoSample()
             siren.volume = sirenVol
             siren.play(mode)
             active = mode
+        }
+    }
+    fun playVideoSample(sample: Int, resource: Int) {
+        stopVideoSample()
+        selectMode(null)
+        stopOwn()
+        runCatching {
+            val mp = MediaPlayer.create(ctx, resource)
+            mp.setVolume(sirenVol, sirenVol)
+            mp.setOnCompletionListener { stopVideoSample() }
+            mp.start()
+            videoPlayer = mp
+            videoSample = sample
+        }.onFailure {
+            Toast.makeText(ctx, "Не удалось запустить сэмпл", Toast.LENGTH_SHORT).show()
         }
     }
     var hasMic by remember {
@@ -185,6 +209,7 @@ fun PaSheet(onClose: () -> Unit) {
             siren.stop()
             mic.stop()
             runCatching { ownPlayer?.release() }
+            runCatching { videoPlayer?.release() }
         }
     }
 
@@ -242,7 +267,7 @@ fun PaSheet(onClose: () -> Unit) {
                         siren.volume = sirenVol
                     })
                     PaDial("MODE", active?.label?.uppercase() ?: "STANDBY", when(active) { SirenEngine.Mode.HILO -> 25f; SirenEngine.Mode.YELP -> 75f; SirenEngine.Mode.WAIL -> 125f; else -> 180f }, onClick = {
-                        val modes = listOf(SirenEngine.Mode.HILO, SirenEngine.Mode.YELP, SirenEngine.Mode.WAIL)
+                        val modes = listOf(SirenEngine.Mode.HILO, SirenEngine.Mode.YELP, SirenEngine.Mode.WAIL, SirenEngine.Mode.PULSAR)
                         val next = (modes.indexOf(active).let { if (it < 0) 0 else (it + 1) % modes.size })
                         selectMode(modes[next])
                     })
@@ -259,13 +284,17 @@ fun PaSheet(onClose: () -> Unit) {
                 PaKey("YELP", active == SirenEngine.Mode.YELP, Modifier.weight(1f)) { selectMode(if (active == SirenEngine.Mode.YELP) null else SirenEngine.Mode.YELP) }
                 PaKey("WAIL", active == SirenEngine.Mode.WAIL, Modifier.weight(1f)) { selectMode(if (active == SirenEngine.Mode.WAIL) null else SirenEngine.Mode.WAIL) }
             }
+            Spacer(Modifier.height(7.dp))
+            PaKey("PULSAR", active == SirenEngine.Mode.PULSAR, Modifier.fillMaxWidth()) {
+                selectMode(if (active == SirenEngine.Mode.PULSAR) null else SirenEngine.Mode.PULSAR)
+            }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PaHoldKey("MAN", Modifier.weight(1f), onHold = { selectMode(SirenEngine.Mode.WAIL) }, onRelease = { selectMode(null) })
                 PaHoldKey("HORN", Modifier.weight(1f), onHold = { selectMode(SirenEngine.Mode.HORN) }, onRelease = { selectMode(null) })
             }
             Spacer(Modifier.height(8.dp))
-            PaKey("■   СТОП ВСЁ", false, Modifier.fillMaxWidth()) { selectMode(null); stopOwn(); mic.stop(); talking = false }
+            PaKey("■   СТОП ВСЁ", false, Modifier.fillMaxWidth()) { selectMode(null); stopOwn(); stopVideoSample(); mic.stop(); talking = false }
             Spacer(Modifier.height(8.dp))
             Text("ГРОМКОСТЬ СИГНАЛА  ${(sirenVol * 100).toInt()}%", color = Color(0xFFB8BAC1), fontSize = 10.sp)
             Slider(value = sirenVol, onValueChange = { sirenVol = it; siren.volume = it },
@@ -314,6 +343,26 @@ fun PaSheet(onClose: () -> Unit) {
             Text("РАЗМЕР ПОМЕЩЕНИЯ  ${(rvSize * 100).toInt()}%", color = Color(0xFFB8BAC1), fontSize = 10.sp)
             Slider(value = rvSize, onValueChange = { rvSize = it; mic.reverbSize = it }, valueRange = 0f..1f,
                 colors = SliderDefaults.colors(thumbColor = PaGold, activeTrackColor = PaGold, inactiveTrackColor = Color.White.copy(alpha = 0.18f)))
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth().background(PaPanel, RoundedCornerShape(12.dp)).padding(10.dp)) {
+            Text("СЭМПЛЫ ИЗ ТВОЕГО ВИДЕО", color = PaGold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Три фрагмента исходной записи — можно прослушать отдельно", color = Color(0xFF9A9CA4), fontSize = 10.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                PaKey(if (videoSample == 1) "STOP 1" else "CLIP 1", videoSample == 1, Modifier.weight(1f)) {
+                    if (videoSample == 1) stopVideoSample() else playVideoSample(1, com.liquid.player.R.raw.video_sample_1)
+                }
+                PaKey(if (videoSample == 2) "STOP 2" else "CLIP 2", videoSample == 2, Modifier.weight(1f)) {
+                    if (videoSample == 2) stopVideoSample() else playVideoSample(2, com.liquid.player.R.raw.video_sample_2)
+                }
+                PaKey(if (videoSample == 3) "STOP 3" else "CLIP 3", videoSample == 3, Modifier.weight(1f)) {
+                    if (videoSample == 3) stopVideoSample() else playVideoSample(3, com.liquid.player.R.raw.video_sample_3)
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            Text("Фрагменты не размечены как заводские режимы HAZARD 7007.", color = Color(0xFF777982), fontSize = 9.sp)
         }
 
         Spacer(Modifier.height(12.dp))

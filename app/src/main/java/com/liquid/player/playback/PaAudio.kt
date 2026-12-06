@@ -8,6 +8,7 @@ import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.tanh
@@ -41,7 +42,7 @@ private fun newTrack(sampleRate: Int, speech: Boolean): AudioTrack {
 /** Synthesised alert tones for games / shows (generic tones, not recordings of any service). */
 class SirenEngine {
     enum class Mode(val label: String) {
-        WAIL("Вой"), YELP("Крик"), HILO("Хай-Лоу"), HORN("Гудок")
+        WAIL("Вой"), YELP("Крик"), HILO("Хай-Лоу"), HORN("Гудок"), PULSAR("Пульсар")
     }
 
     @Volatile
@@ -71,7 +72,7 @@ class SirenEngine {
     private fun start() {
         running = true
         thread = Thread {
-            val sr = 22050
+            val sr = 24000
             val track = try {
                 newTrack(sr, speech = false)
             } catch (_: Throwable) {
@@ -82,33 +83,66 @@ class SirenEngine {
             val buf = ShortArray(1024)
             var phase = 0.0
             var p2 = 0.0
+            var p3 = 0.0
             var t = 0.0
-            val twoPi = 2 * PI
+            val twoPi = 2.0 * PI
+
             while (running) {
                 val m = mode ?: break
                 for (i in buf.indices) {
                     val s: Double
-                    if (m == Mode.HORN) {
-                        phase += twoPi * 440.0 / sr
-                        p2 += twoPi * 554.0 / sr
-                        s = (sin(phase) + sin(p2)) * 0.5 + 0.15 * sin(2 * phase)
-                    } else {
-                        val f = when (m) {
-                            Mode.WAIL -> {
-                                val x = (t % 4.5) / 4.5
-                                val y = if (x < 0.5) x * 2 else 2 - 2 * x
-                                650.0 + 850.0 * (y * y * (3 - 2 * y))
-                            }
-                            Mode.YELP -> 700.0 + 800.0 * ((t % 0.32) / 0.32)
-                            else -> if ((t % 1.0) < 0.5) 650.0 else 850.0
+                    val f: Double
+                    when (m) {
+                        Mode.WAIL -> {
+                            val cycle = (t % 4.8) / 4.8
+                            val triangle = if (cycle < 0.5) cycle * 2.0 else 2.0 - cycle * 2.0
+                            val smooth = triangle * triangle * (3.0 - 2.0 * triangle)
+                            f = 520.0 + 920.0 * smooth
+                            phase += twoPi * f / sr
+                            s = sin(phase) + 0.42 * sin(2.0 * phase) + 0.16 * sin(3.0 * phase)
                         }
-                        phase += twoPi * f / sr
-                        s = sin(phase) + 0.35 * sin(2 * phase) + 0.2 * sin(3 * phase)
+                        Mode.YELP -> {
+                            val cycle = (t % 0.38) / 0.38
+                            val sweep = cycle * cycle * (3.0 - 2.0 * cycle)
+                            f = 560.0 + 1050.0 * sweep
+                            phase += twoPi * f / sr
+                            s = sin(phase) + 0.38 * sin(2.0 * phase) + 0.14 * sin(3.0 * phase)
+                        }
+                        Mode.HILO -> {
+                            val high = (t % 0.92) < 0.46
+                            f = if (high) 920.0 else 650.0
+                            phase += twoPi * f / sr
+                            val edge = (t % 0.92) % 0.46
+                            val envelope = (0.82 + 0.18 * kotlin.math.sin(PI * edge / 0.46))
+                            s = (sin(phase) + 0.34 * sin(2.0 * phase)) * envelope
+                        }
+                        Mode.HORN -> {
+                            phase += twoPi * 392.0 / sr
+                            p2 += twoPi * 494.0 / sr
+                            p3 += twoPi * 587.0 / sr
+                            s = 0.48 * sin(phase) + 0.34 * sin(p2) + 0.18 * sin(p3) +
+                                0.12 * sin(2.0 * phase)
+                        }
+                        Mode.PULSAR -> {
+                            val cycle = t % 0.48
+                            val on = cycle < 0.13 || (cycle in 0.19..0.27)
+                            f = 880.0 + 180.0 * kotlin.math.sin(twoPi * t * 2.2)
+                            phase += twoPi * f / sr
+                            val edge = if (on) minOf(cycle, if (cycle < 0.13) 0.13 - cycle else 0.27 - cycle) else 0.0
+                            val envelope = if (on) (0.55 + 0.45 * (edge / 0.065).coerceIn(0.0, 1.0)) else 0.0
+                            s = envelope * (sin(phase) + 0.28 * sin(2.0 * phase))
+                        }
                     }
+
                     if (phase > 1e6) phase %= twoPi
                     if (p2 > 1e6) p2 %= twoPi
+                    if (p3 > 1e6) p3 %= twoPi
+
+                    val attack = (t / 0.012).coerceIn(0.0, 1.0)
+                    val limited = kotlin.math.tanh(s * 0.62) * attack
+                    val sample = limited * volume.coerceIn(0f, 1f) * 32767.0
+                    buf[i] = sample.toInt().coerceIn(-32768, 32767).toShort()
                     t += 1.0 / sr
-                    buf[i] = (s * 0.55 * volume * 32767).toInt().coerceIn(-32768, 32767).toShort()
                 }
                 track.write(buf, 0, buf.size)
             }
