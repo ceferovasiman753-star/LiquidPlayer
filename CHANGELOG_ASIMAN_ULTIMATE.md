@@ -35,3 +35,9 @@ Open the `LiquidPlayer` folder in Android Studio with JDK 17 and Android SDK 35,
 - Widget refreshes are lighter and avoid unnecessary audio-resource allocation after process recreation.
 - PlaybackService removes its widget listener only from an existing player, avoiding accidental player creation during teardown.
 - Version bumped to 2.2.0 (versionCode 4).
+
+
+## v2.3.0 — Liquid Glass refinement
+- Reworked the shared glass material: layered translucent tint, broad specular reflection, glossy upper band, subtle inner bevel, and refractive cyan/magenta edge accents.
+- Added adaptive ambient colour pools behind the full player artwork for a more dimensional Now Playing screen.
+- Kept the material rendering lightweight: no expensive continuous backdrop blur was added.

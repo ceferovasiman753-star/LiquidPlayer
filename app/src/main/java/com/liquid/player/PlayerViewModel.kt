@@ -419,7 +419,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             .setMediaMetadata(
                 MediaMetadata.Builder()
                     .setTitle(title)
+                    .setDisplayTitle(title)
                     .setArtist(artist)
+                    .setSubtitle(artist)
                     .setAlbumTitle(album)
                     .setArtworkUri(artUri)
                     .build()

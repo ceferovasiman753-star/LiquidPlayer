@@ -145,9 +145,27 @@ fun FullPlayer(state: UiState, vm: PlayerViewModel, onClose: () -> Unit, onOpenE
             .graphicsLayer { alpha = 1f - (offsetY.value / 1800f).coerceIn(0f, 0.6f) }
             .background(
                 Brush.verticalGradient(
-                    listOf(t.accent.copy(alpha = 0.30f).compositeOver(Color(0xF2101016)), Color(0xFA08080C))
+                    listOf(t.accent.copy(alpha = 0.34f).compositeOver(Color(0xF2101016)), Color(0xFA08080C))
                 )
             )
+            .drawBehind {
+                // Ambient colour pools behind the album cover, similar to the
+                // adaptive, depth-based artwork lighting on iOS Now Playing.
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(t.accent.copy(alpha = 0.25f), Color.Transparent),
+                        center = Offset(size.width * 0.5f, size.height * 0.34f),
+                        radius = size.maxDimension * 0.72f,
+                    )
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0xFF8BDFFF).copy(alpha = 0.055f), Color.Transparent),
+                        center = Offset(size.width * 0.08f, size.height * 0.72f),
+                        radius = size.maxDimension * 0.48f,
+                    )
+                )
+            }
             .pointerInput(Unit) { detectTapGestures { } }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
@@ -211,34 +229,48 @@ fun FullPlayer(state: UiState, vm: PlayerViewModel, onClose: () -> Unit, onOpenE
 
             Spacer(Modifier.weight(0.7f))
 
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(t.title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(2.dp))
-                    Text(t.artist, color = Color.White.copy(alpha = 0.65f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // The title and timeline sit inside one curved glass slab, rather
+            // than floating as plain text on a flat dark background.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .glass(
+                        RoundedCornerShape(28.dp),
+                        tint = t.accent,
+                        strength = 0.78f,
+                        base = Color(0x6410141D),
+                    )
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(2.dp))
+                        Text(t.artist, color = Color.White.copy(alpha = 0.68f), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FavStar(t.key in state.favorites, { vm.toggleFavorite(t.key) }, size = 28.dp)
                 }
-                FavStar(t.key in state.favorites, { vm.toggleFavorite(t.key) }, size = 28.dp)
-            }
 
-            Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
 
-            Slider(
-                value = dragPos ?: state.positionMs.toFloat().coerceIn(0f, duration),
-                onValueChange = { dragPos = it },
-                onValueChangeFinished = {
-                    dragPos?.let { vm.seekTo(it.toLong()) }
-                    dragPos = null
-                },
-                valueRange = 0f..duration,
-                colors = SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = Color.White,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
-                ),
-            )
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(formatTime((dragPos ?: state.positionMs.toFloat()).toLong()), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                Slider(
+                    value = dragPos ?: state.positionMs.toFloat().coerceIn(0f, duration),
+                    onValueChange = { dragPos = it },
+                    onValueChangeFinished = {
+                        dragPos?.let { vm.seekTo(it.toLong()) }
+                        dragPos = null
+                    },
+                    valueRange = 0f..duration,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.24f),
+                    ),
+                )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatTime((dragPos ?: state.positionMs.toFloat()).toLong()), color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp)
+                    Text(formatTime(state.durationMs), color = Color.White.copy(alpha = 0.62f), fontSize = 12.sp)
+                }
             }
 
             Spacer(Modifier.height(18.dp))

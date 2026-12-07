@@ -59,3 +59,12 @@ The widget uses Android RemoteViews and the same Media3 ExoPlayer instance as th
 ### v2.2.0 notes
 - Home-screen widget refresh no longer initializes an idle audio engine. This reduces unnecessary resource use when Android redraws widgets or recreates the app process.
 - Media playback remains owned by the single shared ExoPlayer instance.
+
+
+## ASIMAN ULTIMATE v2.3.0 — Liquid Glass refinement
+- Reworked all shared glass surfaces with a layered translucent tint, broad specular reflection, glossy top band, inner bevel and subtle cyan/magenta edge dispersion.
+- The full player now has adaptive ambient colour lighting behind the album artwork and a curved glass panel around track details and the seek bar.
+- MediaSession metadata now supplies display title, artist subtitle and album artwork URI for Android lock-screen / notification presentation. The final lock-screen layout and artwork loading still depend on Android and the device manufacturer.
+- Rendering remains lightweight and does not add a continuously running backdrop blur.
+
+Build note: this is a source ZIP, not an APK. Full Gradle compilation and device testing still need to be performed with JDK 17 and Android SDK 35.
