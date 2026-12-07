@@ -22,6 +22,7 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,7 +58,7 @@ private fun Modifier.liquidPage(state: PagerState, page: Int): Modifier = graphi
 }
 
 @Composable
-fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit) {
+fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit, onCreateShortcuts: () -> Unit = {}, shortcutTarget: String? = null, onShortcutHandled: () -> Unit = {}) {
     val state by vm.state.collectAsStateWithLifecycle()
     val pager = rememberPagerState(pageCount = { PAGES })
     val scope = rememberCoroutineScope()
@@ -65,6 +66,15 @@ fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit) {
     var showEq by remember { mutableStateOf(false) }
     var showPa by remember { mutableStateOf(false) }
     val accent = state.current?.accent ?: Color(0xFF6C5CE7)
+
+    LaunchedEffect(shortcutTarget) {
+        when (shortcutTarget) {
+            "player" -> if (state.current != null) showPlayer = true
+            "equalizer" -> showEq = true
+            "siren" -> showPa = true
+        }
+        if (shortcutTarget != null) onShortcutHandled()
+    }
 
     val slowSpring = spring<Float>(dampingRatio = 0.82f, stiffness = 130f)
 
@@ -92,13 +102,22 @@ fun AppRoot(vm: PlayerViewModel, onRequestPermission: () -> Unit) {
         ) { page ->
             Box(Modifier.fillMaxSize().liquidPage(pager, page)) {
                 when (page) {
-                    0 -> HomeScreen(state, vm, onRequestPermission, onOpenSearch = { goTo(4) }, onOpenEq = { showEq = true }, onOpenPa = { showPa = true })
+                    0 -> HomeScreen(state, vm, onRequestPermission, onOpenSearch = { goTo(4) }, onOpenEq = { showEq = true }, onOpenPa = { showPa = true }, onCreateShortcuts = onCreateShortcuts)
                     1 -> BrowseScreen(state, vm)
                     2 -> LibraryScreen(state, vm, onRequestPermission)
                     3 -> FavoritesScreen(state, vm)
                     else -> SearchScreen(state, vm)
                 }
             }
+        }
+
+        if (state.current != null) {
+            LiquidDynamicIsland(
+                state = state,
+                vm = vm,
+                onOpenPlayer = { showPlayer = true },
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
         }
 
         Column(

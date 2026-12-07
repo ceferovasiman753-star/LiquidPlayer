@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
@@ -127,6 +128,7 @@ fun HomeScreen(
     onOpenSearch: () -> Unit,
     onOpenEq: () -> Unit,
     onOpenPa: () -> Unit,
+    onCreateShortcuts: () -> Unit = {},
 ) {
     val recent = remember(state.tracks) { state.tracks.sortedByDescending { it.addedAt }.take(15) }
     val top = remember(state.tracks, state.playCounts) {
@@ -184,11 +186,15 @@ fun HomeScreen(
                         GlassButton("Звук", Icons.Rounded.GraphicEq, onOpenEq, Modifier.weight(1f), tint = Color(0xFFFF8A4D))
                         GlassButton("СГУ", Icons.Rounded.Campaign, onOpenPa, Modifier.weight(1f), tint = Color(0xFF6FA8FF))
                     }
+                    Spacer(Modifier.height(12.dp))
+                    GlassButton("Ярлыки рабочего стола", Icons.Rounded.Home, onCreateShortcuts, Modifier.fillMaxWidth(), tint = Color(0xFF8EDBFF))
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         GlassButton("Скачать музыку", Icons.Rounded.Download, onOpenSearch, Modifier.weight(1f))
                         GlassButton("СГУ", Icons.Rounded.Campaign, onOpenPa, Modifier.weight(1f), tint = Color(0xFF6FA8FF))
                     }
+                    Spacer(Modifier.height(12.dp))
+                    GlassButton("Ярлыки рабочего стола", Icons.Rounded.Home, onCreateShortcuts, Modifier.fillMaxWidth(), tint = Color(0xFF8EDBFF))
                 }
             }
         }
@@ -496,7 +502,7 @@ fun SearchScreen(state: UiState, vm: PlayerViewModel) {
         item {
             Column(Modifier.padding(horizontal = 22.dp).appear(1)) {
                 Text(
-                    "Название или ссылка: YouTube, TikTok, а также трек, альбом или целый плейлист из Spotify. Всё скачается в MP3 и будет играть без интернета.",
+                    "Ссылка или название: YouTube, TikTok, Instagram, а также трек, альбом или плейлист Spotify. MP3 остаётся в библиотеке LiquidPlayer и на Android 10+ дополнительно сохраняется в Music/LiquidPlayer. Сохраняй только контент, который тебе разрешено скачивать.",
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 14.sp,
                 )

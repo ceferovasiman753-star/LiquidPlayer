@@ -47,7 +47,7 @@ object AudioFx {
     /** Own DSP bass amplifier (inserted into the ExoPlayer audio sink). */
     val bassDsp = BassProcessor()
 
-    /** Super bass 0..1000 (up to +24 dB + harmonics) and its centre frequency in Hz. */
+    /** Super bass 0..1000 (up to +64 dB DSP gain + harmonics; soft-limited) and its centre frequency in Hz. */
     var superBass by mutableIntStateOf(0)
         private set
     var bassFreq by mutableIntStateOf(90)
@@ -119,6 +119,10 @@ object AudioFx {
             0, 0, 0,
         ),
         FxPreset("Чёткие верха", { f -> if (f <= 200) -0.2f else if (f <= 3000) 0f else 0.7f }, 0, 0, 0),
+        FxPreset("Subwoofer", { f -> if (f <= 100) 0.95f else if (f <= 350) 0.35f else 0f }, 850, 0, 180, 900),
+        FxPreset("Club", { f -> if (f <= 120) 0.75f else if (f <= 500) 0.25f else if (f >= 7000) 0.45f else 0.05f }, 650, 250, 180, 650),
+        FxPreset("Hip-hop", { f -> if (f <= 100) 0.9f else if (f <= 500) 0.25f else if (f >= 6000) 0.25f else 0f }, 700, 0, 120, 780),
+        FxPreset("Rock", { f -> if (f <= 100) 0.3f else if (f in 800..5000) 0.45f else if (f >= 7000) 0.3f else 0f }, 300, 120, 80, 250),
     )
 
     fun init(context: Context) {
@@ -287,7 +291,7 @@ object AudioFx {
             }
         }
         applyReverb()
-        bassDsp.boostDb = superBass / 1000f * 24f
+        bassDsp.boostDb = superBass / 1000f * 64f
         bassDsp.harmMix = superBass / 1000f * 0.5f
         bassDsp.freq = bassFreq.toFloat()
         bassDsp.active = enabled && superBass > 0

@@ -65,8 +65,9 @@ private class Biquad {
 }
 
 /**
- * Own bass amplifier in the audio path: two cascaded low-shelf filters (up to +24 dB) plus
- * generated harmonics (so the bass is audible on small speakers) and a soft limiter against clipping.
+ * Own bass amplifier in the audio path: two cascaded low-shelf filters (up to +64 dB DSP gain) plus
+ * generated harmonics and a soft limiter against clipping. Extreme gain is intentionally soft-limited;
+ * it does not guarantee louder acoustic output and may still stress small speakers/headphones.
  */
 @UnstableApi
 class BassProcessor : BaseAudioProcessor() {

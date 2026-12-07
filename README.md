@@ -33,3 +33,16 @@ They are listed as optional references only; the app does not download or stream
 ## Updated alert tone engine
 
 The generic WAIL, YELP, HI-LO, HORN and PULSAR tones use a richer synthesized waveform, smoother sweeps, harmonic layers, a short attack ramp and soft limiting. These are original synthetic effects, not authentic recordings or factory presets from any emergency service. Use only for private simulation/entertainment, not on public roads or to impersonate emergency services.
+
+## ASIMAN ULTIMATE (v2.0.0 source update)
+
+- Added an animated in-app Liquid Dynamic Island with live track title, playback pulse and quick controls.
+- Added Android home-screen shortcut creation: pinned app shortcut plus dynamic quick actions for Player, Equalizer and the sound panel (launcher support may vary).
+- Improved service-link recognition for YouTube, TikTok and Instagram links in the existing Import flow. Spotify links are read for metadata, then tracks are matched to available YouTube results by the existing workflow; this is not Spotify audio playback or Spotify offline-download integration.
+- Downloads continue to be stored in the app's private music library. On Android 10+, a second copy is also published to `Music/LiquidPlayer` through MediaStore, where it is visible to other music apps. On older Android versions the private app copy remains available.
+- Added Subwoofer, Club, Hip-hop and Rock audio presets. Super Bass DSP control now scales up to +64 dB with soft limiting. This is an extreme digital processing range, not a promise of +64 dB acoustic loudness; start low and protect hearing and speakers.
+- Lock-screen playback uses Android Media3 MediaSession metadata and system media controls. The exact lock-screen appearance is controlled by the Android version and device manufacturer; the app cannot replace the system lock screen.
+
+### Build and verification
+
+This archive contains the Android Studio / Gradle project source. It is not a prebuilt APK. Build with JDK 17 and Android SDK 35 using Android Studio or `gradle assembleDebug`. The source was reviewed and packaged here; a local Android build could not be run in this environment, so compile/runtime verification remains to be completed on an Android build machine.

@@ -1,6 +1,11 @@
 package com.liquid.player.download
 
 import android.content.Context
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import com.liquid.player.data.MusicRepository
 import com.yausername.ffmpeg.FFmpeg
@@ -90,10 +95,15 @@ object YouTubeDownloader {
         return null
     }
 
+    /** Only recognize the media services surfaced by the app's Import Hub. */
     fun looksLikeUrl(text: String): Boolean {
-        val t = text.trim().lowercase()
-        return t.startsWith("http://") || t.startsWith("https://") ||
-            t.contains("youtu.be/") || t.contains("youtube.com/")
+        val raw = text.trim()
+        val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return false
+        if (parsed.scheme != "https" && parsed.scheme != "http") return false
+        val host = parsed.host?.lowercase()?.removePrefix("www.") ?: return false
+        fun matches(domain: String) = host == domain || host.endsWith(".$domain")
+        return host == "youtu.be" || matches("youtube.com") ||
+            matches("tiktok.com") || matches("instagram.com")
     }
 
     private fun parseItems(out: String): List<VideoItem> {
@@ -190,6 +200,7 @@ object YouTubeDownloader {
         val base = safeName(item.fileBase ?: item.title)
         val target = File(dir, "$base.mp3")
         if (target.exists() && target.length() > 10_000) {
+            exportToPublicMusic(context, target)
             onProgress(1f)
             return@withContext target
         }
@@ -226,6 +237,43 @@ object YouTubeDownloader {
             conn.readTimeout = 8000
             conn.inputStream.use { input -> cover.outputStream().use { input.copyTo(it) } }
         }
+        // Keep the app-private library copy and also publish a device-visible Music copy on Android 10+.
+        exportToPublicMusic(context, file)
         file
+    }
+
+    /** Publishes a second copy into Music/LiquidPlayer through MediaStore (no broad storage permission). */
+    private fun exportToPublicMusic(context: Context, source: File) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !source.exists()) return
+        val resolver = context.contentResolver
+        val relative = Environment.DIRECTORY_MUSIC + "/LiquidPlayer/"
+        val name = source.name
+        val projection = arrayOf(MediaStore.Audio.Media._ID)
+        val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
+        val exists = resolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            arrayOf(name, relative),
+            null,
+        )?.use { it.moveToFirst() } ?: false
+        if (exists) return
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return
+        try {
+            resolver.openOutputStream(uri, "w")?.use { output -> source.inputStream().use { input -> input.copyTo(output) } }
+                ?: error("Не удалось открыть файл для сохранения")
+            val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+            resolver.update(uri, done, null, null)
+        } catch (t: Throwable) {
+            runCatching { resolver.delete(uri, null, null) }
+            Log.w(TAG, "Public Music export failed", t)
+        }
     }
 }
