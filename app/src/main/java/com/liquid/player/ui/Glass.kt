@@ -97,8 +97,7 @@ fun Modifier.glass(
                 )
             }
             // Inner hairline gives the surface a glass thickness / bevel cue.
-            drawOutline(
-                outline = shape.createOutline(size, layoutDirection, this),
+            drawRect(
                 color = Color.White.copy(alpha = (0.17f * power).coerceAtMost(0.30f)),
                 style = Stroke(width = 0.65.dp.toPx()),
             )

@@ -1,3 +1,10 @@
+# Changelog
+
+## 2.3.2
+- Fixed the Liquid Glass inner highlight drawing in `Glass.kt` by replacing the unresolved `drawOutline` call with a supported stroked draw operation.
+- Preserved the existing glass gradients, reflections, tinting, and outer rim.
+- Bumped Android versionCode to 7.
+
 # ASIMAN ULTIMATE — Changelog
 
 ## v2.3.1
