@@ -46,3 +46,16 @@ The generic WAIL, YELP, HI-LO, HORN and PULSAR tones use a richer synthesized wa
 ### Build and verification
 
 This archive contains the Android Studio / Gradle project source. It is not a prebuilt APK. Build with JDK 17 and Android SDK 35 using Android Studio or `gradle assembleDebug`. The source was reviewed and packaged here; a local Android build could not be run in this environment, so compile/runtime verification remains to be completed on an Android build machine.
+
+## Liquid Glass home-screen widget (2.1.0)
+1. Install the app and start playback once.
+2. Long-press an empty area of the Android home screen.
+3. Open **Widgets**, find **Liquid Player**, then drag the widget onto the home screen.
+4. Use play/pause and next directly from the widget; tap the card to open the app.
+
+The widget uses Android RemoteViews and the same Media3 ExoPlayer instance as the app. The system lock-screen and notification controls continue to be supplied by MediaSession.
+
+
+### v2.2.0 notes
+- Home-screen widget refresh no longer initializes an idle audio engine. This reduces unnecessary resource use when Android redraws widgets or recreates the app process.
+- Media playback remains owned by the single shared ExoPlayer instance.

@@ -17,6 +17,9 @@ object PlayerHolder {
     @Volatile
     private var player: ExoPlayer? = null
 
+    /** Returns the shared player only when it already exists; never allocates audio resources. */
+    fun peek(): ExoPlayer? = player
+
     fun get(context: Context): ExoPlayer {
         player?.let { return it }
         synchronized(this) {

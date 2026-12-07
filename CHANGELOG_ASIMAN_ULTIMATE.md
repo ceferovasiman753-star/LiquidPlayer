@@ -22,3 +22,16 @@
 ## Build
 
 Open the `LiquidPlayer` folder in Android Studio with JDK 17 and Android SDK 35, then build `app` → `assembleDebug`. This archive is source code, not an APK. The current environment did not have Gradle or an Android SDK available, so a device build and runtime test still need to be performed.
+
+## 2.1.0 — Home Widget & Performance
+- Added a Liquid Glass Android home-screen widget with track title, artist, play/pause and next controls.
+- Widget metadata refreshes when playback state or the current track changes.
+- Reduced pager blur radius and only applies blur to pages farther from the active page to reduce GPU load while preserving depth transitions.
+- Added widget setup instructions to README.
+
+
+## v2.2.0 — Widget & playback lifecycle optimization
+- Widget rendering now reads the already-running shared player without creating an idle ExoPlayer/audio session.
+- Widget refreshes are lighter and avoid unnecessary audio-resource allocation after process recreation.
+- PlaybackService removes its widget listener only from an existing player, avoiding accidental player creation during teardown.
+- Version bumped to 2.2.0 (versionCode 4).

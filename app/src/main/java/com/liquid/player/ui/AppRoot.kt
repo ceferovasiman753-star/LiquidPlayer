@@ -52,8 +52,12 @@ private fun Modifier.liquidPage(state: PagerState, page: Int): Modifier = graphi
     scaleY = s
     alpha = 1f - 0.8f * a
     translationX = offset * size.width * 0.16f
-    if (Build.VERSION.SDK_INT >= 31 && a > 0.02f) {
-        renderEffect = BlurEffect(a * 30f, a * 30f)
+    if (Build.VERSION.SDK_INT >= 31 && a > 0.28f) {
+        // Keep the iOS-like depth cue without an expensive full-radius blur on every page.
+        val radius = (a * 10f).coerceAtMost(10f)
+        renderEffect = BlurEffect(radius, radius)
+    } else {
+        renderEffect = null
     }
 }
 
