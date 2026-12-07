@@ -1,3 +1,9 @@
+# ASIMAN ULTIMATE — Changelog
+
+## v2.3.1
+- Fixed the Compose `drawOutline` compilation error by removing an invalid top-level import; `drawOutline` is resolved from the `DrawScope` receiver inside `drawBehind`.
+- Bumped Android version to 2.3.1 (versionCode 6).
+
 # ASIMAN ULTIMATE — LiquidPlayer 2.0.0
 
 ## Included in this source update
