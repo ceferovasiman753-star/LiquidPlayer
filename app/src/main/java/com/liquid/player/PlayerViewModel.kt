@@ -308,22 +308,30 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- YouTube ----------
 
+    private var searchJob: kotlinx.coroutines.Job? = null
+    private var searchGeneration = 0L
+
     fun search(query: String) {
         val q = query.trim()
-        if (q.isEmpty()) return
+        searchJob?.cancel()
+        val generation = ++searchGeneration
+        if (q.isEmpty()) {
+            _state.update { it.copy(searching = false, searchError = null, searchResults = emptyList()) }
+            return
+        }
         _state.update { it.copy(searching = true, searchError = null, searchResults = emptyList()) }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             try {
                 val res = YouTubeDownloader.search(q)
+                if (generation != searchGeneration) return@launch
                 _state.update {
-                    it.copy(
-                        searchResults = res,
-                        searching = false,
-                        searchError = if (res.isEmpty()) "Ничего не найдено" else null
-                    )
+                    it.copy(searchResults = res, searching = false,
+                        searchError = if (res.isEmpty()) "Ничего не найдено" else null)
                 }
+            } catch (t: kotlinx.coroutines.CancellationException) {
+                throw t
             } catch (t: Throwable) {
-                _state.update {
+                if (generation == searchGeneration) _state.update {
                     it.copy(searching = false, searchError = t.message ?: "Ошибка поиска")
                 }
             }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.liquid.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "2.3.2"
+        versionCode = 10
+        versionName = "2.3.5"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

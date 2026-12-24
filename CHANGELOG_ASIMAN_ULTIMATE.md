@@ -54,3 +54,10 @@ Open the `LiquidPlayer` folder in Android Studio with JDK 17 and Android SDK 35,
 - Reworked the shared glass material: layered translucent tint, broad specular reflection, glossy upper band, subtle inner bevel, and refractive cyan/magenta edge accents.
 - Added adaptive ambient colour pools behind the full player artwork for a more dimensional Now Playing screen.
 - Kept the material rendering lightweight: no expensive continuous backdrop blur was added.
+
+
+## v2.3.3 — Download reliability
+- Isolated every yt-dlp run in a unique temporary directory and process ID, preventing stale output from being mistaken for a new download.
+- Verify the generated MP3 is present and non-empty before reporting success; publish it atomically to the app library.
+- Re-check/update the public Music/LiquidPlayer MediaStore copy instead of treating an existing entry as proof that a fresh copy is complete.
+- Keep the app-private verified copy even if exporting to public Music fails.

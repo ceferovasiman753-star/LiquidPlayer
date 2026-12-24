@@ -17,6 +17,7 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import kotlin.math.abs
 
 data class VideoItem(
@@ -106,7 +107,7 @@ object YouTubeDownloader {
             matches("tiktok.com") || matches("instagram.com")
     }
 
-    private fun parseItems(out: String): List<VideoItem> {
+    private fun parseItems(out: String, sourceUrl: String? = null): List<VideoItem> {
         val items = ArrayList<VideoItem>()
         for (line in out.lines()) {
             val s = line.trim()
@@ -118,9 +119,9 @@ object YouTubeDownloader {
                     val ytThumb = "https://i.ytimg.com/vi/$id/hqdefault.jpg"
                     val isYoutube = j.optString("extractor_key").ifBlank { "Youtube" }
                         .startsWith("Youtube", ignoreCase = true)
-                    val url = j.optString("webpage_url").ifBlank { j.optString("url") }
+                    val url = sourceUrl ?: j.optString("webpage_url").ifBlank { j.optString("url") }
                         .takeIf { it.startsWith("http") }
-                        ?: "https://www.youtube.com/watch?v=$id"
+                        ?: if (isYoutube) "https://www.youtube.com/watch?v=$id" else error("Нет ссылки на видео")
                     val title = j.optString("track").ifBlank { j.optString("title") }
                         .ifBlank { if (isYoutube) "Без названия" else "TikTok" }
                     val uploader = j.optString("artist").ifBlank {
@@ -128,7 +129,9 @@ object YouTubeDownloader {
                     }
                     items.add(
                         VideoItem(
-                            id = id,
+                            id = if (sourceUrl != null) java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(sourceUrl.toByteArray(Charsets.UTF_8)).take(12)
+                                .joinToString("") { "%02x".format(it.toInt() and 0xff) } else id,
                             title = title.lines().first().take(140),
                             uploader = uploader,
                             durationSec = j.optDouble("duration", 0.0).toInt(),
@@ -153,7 +156,7 @@ object YouTubeDownloader {
         if (isUrl) request.addOption("--no-playlist") else request.addOption("--flat-playlist")
         request.addOption("--no-warnings")
         val response = YoutubeDL.getInstance().execute(request, null) { _, _, _ -> }
-        parseItems(response.out)
+        parseItems(response.out, if (isUrl) q else null)
     }
 
     /** Finds the best YouTube match for a Spotify track (closest duration, no live/cover/remix). */
@@ -189,75 +192,114 @@ object YouTubeDownloader {
             .take(110)
             .ifBlank { "track" }
 
-    /** Downloads [item] as MP3 into the app music folder. Returns the resulting file. */
+    /** Downloads [item] as MP3 into the app music folder. Returns only after a real file is verified. */
     suspend fun downloadMp3(
         context: Context,
         item: VideoItem,
         onProgress: (Float) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         check(ready) { "yt-dlp ещё запускается, подожди пару секунд" }
+
         val dir = MusicRepository.downloadsDir(context)
+        check(dir.exists() || dir.mkdirs()) { "Не удалось создать папку загрузок" }
         val base = safeName(item.fileBase ?: item.title)
-        val target = File(dir, "$base.mp3")
-        if (target.exists() && target.length() > 10_000) {
-            exportToPublicMusic(context, target)
+        // Titles are not unique (especially on short-video services).
+        val identity = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(item.url.trim().toByteArray(Charsets.UTF_8))
+            .take(8).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val target = File(dir, "$base-$identity.mp3")
+
+        // A previously completed file is a valid cache hit. Never report success for an empty file.
+        if (target.isFile && target.length() >= MIN_AUDIO_BYTES) {
+            runCatching { exportToPublicMusic(context, target) }
+            .onFailure { Log.w(TAG, "Public Music export failed", it) }
             onProgress(1f)
             return@withContext target
         }
-        val startedAt = System.currentTimeMillis() - 2000
+        if (target.exists()) runCatching { target.delete() }
 
-        val request = YoutubeDLRequest(item.url)
-        request.addOption("-f", "bestaudio/best")
-        request.addOption("-x")
-        request.addOption("--audio-format", "mp3")
-        request.addOption("--audio-quality", "0")
-        request.addOption("--no-playlist")
-        request.addOption("--embed-metadata")
-        request.addOption("--no-mtime")
-        request.addOption("-o", dir.absolutePath + "/" + base + ".%(ext)s")
+        // Every attempt gets its own directory and process ID. This prevents stale output from an
+        // earlier download (or a repeated yt-dlp ID) from being mistaken for the current result.
+        val jobDir = File(dir, ".download-${UUID.randomUUID()}")
+        check(jobDir.mkdirs()) { "Не удалось подготовить загрузку" }
+        try {
+            val request = YoutubeDLRequest(item.url)
+            request.addOption("-f", "bestaudio/best")
+            request.addOption("-x")
+            request.addOption("--audio-format", "mp3")
+            request.addOption("--audio-quality", "0")
+            request.addOption("--no-playlist")
+            request.addOption("--embed-metadata")
+            request.addOption("--no-mtime")
+            request.addOption("--no-continue")
+            request.addOption("-o", File(jobDir, "audio.%(ext)s").absolutePath)
 
-        YoutubeDL.getInstance().execute(request, item.id) { progress, _, _ ->
-            onProgress((progress / 100f).coerceIn(0f, 1f))
+            YoutubeDL.getInstance().execute(request, UUID.randomUUID().toString()) { progress, _, _ ->
+                onProgress((progress / 100f).coerceIn(0f, 0.99f))
+            }
+
+            val produced = jobDir.listFiles()
+                ?.filter { it.isFile && it.extension.equals("mp3", ignoreCase = true) && it.length() >= MIN_AUDIO_BYTES }
+                ?.maxByOrNull { it.length() }
+                ?: throw IllegalStateException("Загрузка завершилась без MP3-файла. Проверь интернет и попробуй ещё раз")
+
+            // Publish atomically: the library never sees a partially-written destination file.
+            val staged = File(dir, ".$base-${UUID.randomUUID()}.mp3")
+            check(produced.copyTo(staged, overwrite = true).length() >= MIN_AUDIO_BYTES) {
+                "Скачанный файл пустой или повреждён"
+            }
+            if (target.exists()) check(target.delete()) { "Не удалось заменить старый файл" }
+            if (!staged.renameTo(target)) {
+                staged.copyTo(target, overwrite = true)
+                staged.delete()
+            }
+            check(target.isFile && target.length() >= MIN_AUDIO_BYTES) { "Не удалось сохранить MP3" }
+
+            // Metadata and cover are optional; failures here must not corrupt the audio download.
+            runCatching {
+                File(dir, target.nameWithoutExtension + ".meta").writeText(item.title + "\n" + item.uploader)
+            }
+            runCatching {
+                val cover = File(dir, target.nameWithoutExtension + ".jpg")
+                val conn = URL(item.thumbnail).openConnection() as HttpURLConnection
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+                conn.inputStream.use { input -> cover.outputStream().use { output -> input.copyTo(output) } }
+                conn.disconnect()
+            }
+
+            // A device-visible copy is best-effort; the verified app-library copy remains safe.
+            runCatching { exportToPublicMusic(context, target) }
+            .onFailure { Log.w(TAG, "Public Music export failed", it) }
+            onProgress(1f)
+            target
+        } finally {
+            runCatching { jobDir.deleteRecursively() }
         }
-
-        val file = if (target.exists()) target else dir.listFiles()
-            ?.filter { it.isFile && it.extension.equals("mp3", true) && it.lastModified() >= startedAt }
-            ?.maxByOrNull { it.lastModified() }
-            ?: throw IllegalStateException("Файл не создан. Проверь интернет или обнови приложение")
-
-        // Title / artist sidecar so the library shows clean names.
-        runCatching {
-            File(dir, file.nameWithoutExtension + ".meta").writeText(item.title + "\n" + item.uploader)
-        }
-        // Cover art next to the file (non-fatal if it fails).
-        runCatching {
-            val cover = File(dir, file.nameWithoutExtension + ".jpg")
-            val conn = URL(item.thumbnail).openConnection() as HttpURLConnection
-            conn.connectTimeout = 8000
-            conn.readTimeout = 8000
-            conn.inputStream.use { input -> cover.outputStream().use { input.copyTo(it) } }
-        }
-        // Keep the app-private library copy and also publish a device-visible Music copy on Android 10+.
-        exportToPublicMusic(context, file)
-        file
     }
 
-    /** Publishes a second copy into Music/LiquidPlayer through MediaStore (no broad storage permission). */
+    private const val MIN_AUDIO_BYTES = 10_000L
+
+    /** Publishes/updates a verified copy in Music/LiquidPlayer through MediaStore. */
     private fun exportToPublicMusic(context: Context, source: File) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !source.exists()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !source.isFile || source.length() < MIN_AUDIO_BYTES) return
         val resolver = context.contentResolver
         val relative = Environment.DIRECTORY_MUSIC + "/LiquidPlayer/"
         val name = source.name
         val projection = arrayOf(MediaStore.Audio.Media._ID)
         val selection = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH}=?"
-        val exists = resolver.query(
+        val existingUri = resolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             projection,
             selection,
             arrayOf(name, relative),
             null,
-        )?.use { it.moveToFirst() } ?: false
-        if (exists) return
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) Uri.withAppendedPath(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)).toString()
+            ) else null
+        }
 
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -265,15 +307,21 @@ object YouTubeDownloader {
             put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: return
+        val uri = existingUri?.also { resolver.update(it, values, null, null) }
+            ?: resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+            ?: return
         try {
-            resolver.openOutputStream(uri, "w")?.use { output -> source.inputStream().use { input -> input.copyTo(output) } }
-                ?: error("Не удалось открыть файл для сохранения")
+            val copied = resolver.openOutputStream(uri, "wt")?.use { output ->
+                source.inputStream().use { input -> input.copyTo(output) }
+            } ?: error("Не удалось открыть файл для сохранения")
+            check(copied >= MIN_AUDIO_BYTES && copied == source.length()) { "Копия в Music записана не полностью" }
             val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
             resolver.update(uri, done, null, null)
         } catch (t: Throwable) {
-            runCatching { resolver.delete(uri, null, null) }
+            if (existingUri == null) runCatching { resolver.delete(uri, null, null) }
+            else runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
             Log.w(TAG, "Public Music export failed", t)
         }
     }
+
 }
